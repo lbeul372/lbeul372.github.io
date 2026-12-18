@@ -21,7 +21,6 @@
   .head { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
   .head h1 { margin: 0 0 6px; font-size: 20px; }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; color: var(--sub); font-size: 13px; }
-  .meta input { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; background: #fff; }
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; background: #eef0f3; color: var(--sub); }
   .pill.live { background: #fde8e8; color: var(--live); }
   .pill.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--live); animation: blink 1.2s infinite; }
@@ -37,9 +36,6 @@
   .wait { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 48px 20px; text-align: center; }
   .wait .big { font-size: 44px; font-weight: 700; letter-spacing: 1px; }
   .wait p { color: var(--sub); margin: 6px 0; }
-  .tools { margin-top: 22px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-  .btn { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-  .btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 
   /* scoreboard grid */
   .sbwrap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: calc(100vh - 40px); }
@@ -119,18 +115,14 @@ function showBoard(c, sb, start) {
   document.title = sb.title + " · 버추얼";
   app.innerHTML = `<div class="head"><h1>${esc(sb.title)}</h1>
     <div class="meta"><span class="pill st"></span>
-      <label>시작 <input type="datetime-local" class="start"> KST</label>
+      <span>시작 ${start.replace("T", " ")} KST</span>
       <span>${sb.L.length}문제 · ${sb.dur}분 · Open ${sb.N.length}팀</span>
       <a href="${view}" target="_blank">문제 ↗</a></div>
     <div class="clock"><span>경과 <b class="el"></b></span><span>남은 시간 <b class="rm"></b></span></div>
     <div class="bar"><i></i></div></div>
   <div class="body"></div>`;
   const $ = s => app.querySelector(s);
-  const stIn = $(".start");
-  stIn.value = start;
-  const qs = () => `?c=${c}&start=${stIn.value}`;
-  stIn.onchange = () => { if (validStart(stIn.value)) { history.replaceState(null, "", qs()); phase = null; tick(); } };
-  history.replaceState(null, "", qs());
+  history.replaceState(null, "", `?c=${c}&start=${start}`);
 
   let phase = null, lastT = -1;
   const body = $(".body");
@@ -138,10 +130,7 @@ function showBoard(c, sb, start) {
   function renderWait(sec) {
     if (phase !== "wait") {
       body.innerHTML = `<div class="wait"><p>대회 시작까지</p><div class="big cd"></div>
-        <p>스코어보드는 버추얼 시작 시각부터 열린다.</p>
-        <div class="tools"><a class="btn" href="https://www.acmicpc.net/group/practice/create/19013" target="_blank">그룹 연습 만들기 ↗</a>
-        <button class="btn cp">문제 번호 복사 (${sb.P.length}개)</button></div></div>`;
-      body.querySelector(".cp").onclick = e => navigator.clipboard.writeText(sb.P.join(" ")).then(() => { e.target.textContent = "복사됨 ✓"; });
+        <p>스코어보드는 버추얼 시작 시각부터 열립니다.</p></div>`;
     }
     body.querySelector(".cd").textContent = hms(sec);
   }
@@ -166,7 +155,7 @@ function showBoard(c, sb, start) {
   }
 
   function tick() {
-    const now = Date.now(), s0 = kstMs(stIn.value), durMs = sb.dur * 60000;
+    const now = Date.now(), s0 = kstMs(start), durMs = sb.dur * 60000;
     const elSec = (now - s0) / 1000;
     const pill = $(".pill.st"), bar = $(".bar");
     if (elSec < 0) {
