@@ -7,7 +7,8 @@
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --ink: #1c2330; --sub: #6b7484; --line: #e3e6eb;
-    --ok: #d6f0de; --ok-ink: #17663a; --first: #2f9e5a; --live: #e5484d; --accent: #2b6cb0;
+    --ok: #d6f0de; --ok-ink: #17663a; --first: #2f9e5a; --no: #fbe3e3; --no-ink: #c53030;
+    --live: #e5484d; --accent: #2b6cb0; --mine: #fff4c2;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; font-variant-numeric: tabular-nums; }
@@ -40,11 +41,6 @@
   .btn { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
   .btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 
-  /* my-record bar */
-  .mine { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--sub); }
-  .mine input { width: 64px; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
-  .mine .res { color: var(--ink); font-weight: 600; }
-
   /* scoreboard grid */
   .sbwrap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: calc(100vh - 40px); }
   table.sb { border-collapse: separate; border-spacing: 0; width: 100%; }
@@ -60,11 +56,12 @@
   .cell { height: 34px; border-radius: 5px; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
   .cell.ok { background: var(--ok); color: var(--ok-ink); }
   .cell.first { background: var(--first); color: #fff; }
+  .cell.no { background: var(--no); color: var(--no-ink); }
   .cell b { font-size: 13px; }
   .cell span { font-size: 10.5px; opacity: .8; }
   .sb tbody tr:hover td { background: #f7f9fc; }
-  .sb tr.me td { background: #fff7d6 !important; }
-  .sb tr.me td.nm { font-weight: 700; }
+  .sb tr.mine td { background: var(--mine) !important; }
+  .sb tr.mine td.nm { font-weight: 700; }
   .sb tfoot td { position: sticky; bottom: 0; background: #fafbfc; font-size: 12px; color: var(--sub); padding: 8px 4px; border-top: 1px solid var(--line); border-bottom: 0; }
   .sb tfoot td b { color: var(--ink); font-size: 13px; }
   .legend { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--sub); flex-wrap: wrap; }
@@ -88,6 +85,9 @@
 </div>
 <script src="board.js"></script>
 <script>
+// Our team (openning theory). Pinned on the board from the start; the schedule links carry them in ?u=.
+const TEAM = ["dbgusdn012", "lbeul372", "dodobow"];
+
 const app = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // All times are KST: a "YYYY-MM-DDTHH:MM" string is read as KST whatever the viewer's timezone.
@@ -105,7 +105,8 @@ fetch("../data/contests.json").then(r => r.json()).then(data => {
   const sch = data.schedule.find(s => String(s.contest) === c);
   let start = q.get("start");
   if (!validStart(start)) start = (sch ? sch.date : kstToday()) + "T13:00";
-  showBoard(c, sb, start);
+  const users = (q.get("u") || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 10);
+  showBoard(c, sb, start, users);
 }).catch(e => { app.textContent = "데이터를 불러오지 못함: " + e; });
 
 function showList(data) {
@@ -113,19 +114,19 @@ function showList(data) {
     <div class="meta">지난 대회를 버추얼로 풀 때, 같은 경과 시간의 실제 대회(Open Contest) 스코어보드를 보여 준다. 시각은 KST.</div></div>
   <div class="list">${data.schedule.map(s => {
     const sb = data.contests[s.contest];
-    return `<a class="row" href="?c=${s.contest}&start=${s.date}T13:00"><span class="d">${s.date} 13:00</span><span class="n">${esc(sb ? sb.title : s.name)}</span><span class="x">${sb ? `${sb.L.length}문제 · ${sb.dur}분 · ${sb.T.length}팀` : ""}</span></a>`;
+    return `<a class="row" href="?c=${s.contest}&start=${s.date}T13:00&u=${TEAM.join(",")}"><span class="d">${s.date} 13:00</span><span class="n">${esc(sb ? sb.title : s.name)}</span><span class="x">${sb ? `${sb.L.length}문제 · ${sb.dur}분 · ${sb.N.length}팀` : ""}</span></a>`;
   }).join("")}</div>`;
 }
 
-function showBoard(c, sb, start) {
-  const MK = "vsb-me-" + c;
-  const me = JSON.parse(localStorage.getItem(MK) || '["",""]');
+function showBoard(c, sb, start, users) {
   const view = "https://www.acmicpc.net/contest/view/" + c;
+  // Our rows: no submissions yet (live merge needs the BOJ-side userscript).
+  const extra = Object.fromEntries(users.map(u => [u, []]));
   document.title = sb.title + " · 버추얼";
   app.innerHTML = `<div class="head"><h1>${esc(sb.title)}</h1>
     <div class="meta"><span class="pill st"></span>
       <label>시작 <input type="datetime-local" class="start"> KST</label>
-      <span>${sb.L.length}문제 · ${sb.dur}분 · Open ${sb.T.length}팀</span>
+      <span>${sb.L.length}문제 · ${sb.dur}분 · Open ${sb.N.length}팀</span>
       <a href="${view}" target="_blank">문제 ↗</a></div>
     <div class="clock"><span>경과 <b class="el"></b></span><span>남은 시간 <b class="rm"></b></span></div>
     <div class="bar"><i></i></div></div>
@@ -133,8 +134,9 @@ function showBoard(c, sb, start) {
   const $ = s => app.querySelector(s);
   const stIn = $(".start");
   stIn.value = start;
-  stIn.onchange = () => { if (validStart(stIn.value)) { history.replaceState(null, "", `?c=${c}&start=${stIn.value}`); phase = null; tick(); } };
-  history.replaceState(null, "", `?c=${c}&start=${start}`);
+  const qs = () => `?c=${c}&start=${stIn.value}` + (users.length ? "&u=" + users.join(",") : "");
+  stIn.onchange = () => { if (validStart(stIn.value)) { history.replaceState(null, "", qs()); phase = null; tick(); } };
+  history.replaceState(null, "", qs());
 
   let phase = null, lastT = -1;
   const body = $(".body");
@@ -150,42 +152,24 @@ function showBoard(c, sb, start) {
     body.querySelector(".cd").textContent = hms(sec);
   }
 
+  const cellHtml = (x, first) => {
+    if (!x) return `<td class="c"></td>`;
+    if (x.ac !== null) return `<td class="c"><div class="cell ${x.ac === first ? "first" : "ok"}"><b>+${x.wrong || ""}</b><span>${x.ac}</span></div></td>`;
+    return `<td class="c"><div class="cell no"><b>-${x.wrong}</b><span>${x.last}</span></div></td>`;
+  };
+
   function renderBoard(t, final) {
     if (phase !== (final ? "done" : "live")) {
-      body.innerHTML = `<div class="mine">내 기록 <label>솔브 <input class="ms" inputmode="numeric"></label><label>패널티 <input class="mp" inputmode="numeric" placeholder="선택"></label><span class="res"></span></div>
-        <div class="sbwrap"><table class="sb"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
-        <div class="legend"><span><i style="background:var(--first)"></i>최초 해결</span><span><i style="background:var(--ok)"></i>해결 (AC 분 / 시도 횟수)</span><span>패널티 = AC 분 + 20 × (시도 − 1) 합</span><span>원본 보드엔 맞힌 문제만 있어서 못 푼 문제의 시도는 안 보임</span></div>`;
-      const ms = body.querySelector(".ms"), mp = body.querySelector(".mp");
-      ms.value = me[0]; mp.value = me[1];
-      ms.oninput = mp.oninput = () => { me[0] = ms.value; me[1] = mp.value; localStorage.setItem(MK, JSON.stringify(me)); lastT = -1; tick(); };
+      body.innerHTML = `<div class="sbwrap"><table class="sb"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+        <div class="legend"><span><i style="background:var(--first)"></i>최초 해결</span><span><i style="background:var(--ok)"></i>해결: +틀린 횟수 / AC 분</span><span><i style="background:var(--no)"></i>미해결: −틀린 횟수 / 마지막 제출 분</span><span><i style="background:var(--mine)"></i>우리 팀</span><span>패널티 = AC 분 + 20 × 틀린 횟수</span></div>`;
     }
-    const { cnt, first, rows } = standings(sb, t);
+    const { cnt, first, rows } = standings(sb, t, extra);
     body.querySelector("thead").innerHTML = `<tr><th>#</th><th style="text-align:left;padding-left:10px">팀</th><th>솔브</th><th>패널티</th>${sb.L.map((l, i) => `<th class="p">${l}<small>${cnt[i]}</small></th>`).join("")}</tr>`;
-
-    const k = parseInt(me[0]), pn = parseInt(me[1]);
-    let meRow = null;
-    if (!isNaN(k)) {
-      const [lo, hi] = myRank(rows, k, pn);
-      meRow = { lo, hi, k, pen: isNaN(pn) ? "" : pn };
-      body.querySelector(".res").textContent = `→ ${lo === hi ? lo : lo + "~" + hi}등 / ${rows.length}팀`;
-    } else body.querySelector(".res").textContent = "";
-
-    const blank = sb.L.map(() => `<td class="c"></td>`).join("");
-    const html = [];
-    rows.forEach((r, i) => {
-      if (meRow && i === meRow.lo - 1) html.push(mineRow(meRow, blank));
-      html.push(`<tr><td class="rk">${r.rank}</td><td class="nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="k">${r.k}</td><td class="pen">${r.pen}</td>${sb.L.map((_, q) => {
-        const x = r.cells[q];
-        if (!x) return `<td class="c"></td>`;
-        return `<td class="c"><div class="cell ${x.ac === first[q] ? "first" : "ok"}"><b>${x.ac}</b><span>${x.tries}회</span></div></td>`;
-      }).join("")}</tr>`);
-    });
-    if (meRow && meRow.lo > rows.length) html.push(mineRow(meRow, blank));
-    if (!rows.length && !meRow) html.push(`<tr><td colspan="${4 + sb.L.length}" style="padding:24px;color:var(--sub)">아직 맞힌 팀이 없다.</td></tr>`);
-    body.querySelector("tbody").innerHTML = html.join("");
+    body.querySelector("tbody").innerHTML = rows.length ? rows.map(r =>
+      `<tr${r.mine ? ' class="mine"' : ""}><td class="rk">${r.rank}</td><td class="nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="k">${r.k}</td><td class="pen">${r.pen}</td>${sb.L.map((_, q) => cellHtml(r.cells[q], first[q])).join("")}</tr>`
+    ).join("") : `<tr><td colspan="${4 + sb.L.length}" style="padding:24px;color:var(--sub)">아직 제출이 없다.</td></tr>`;
     body.querySelector("tfoot").innerHTML = `<tr><td colspan="4" style="text-align:right;padding-right:12px">맞힌 팀</td>${cnt.map(n => `<td><b>${n}</b></td>`).join("")}</tr>`;
   }
-  const mineRow = (m, blank) => `<tr class="me"><td class="rk">${m.lo === m.hi ? m.lo : m.lo + "~" + m.hi}</td><td class="nm">나 (버추얼)</td><td class="k">${m.k}</td><td class="pen">${m.pen}</td>${blank}</tr>`;
 
   function tick() {
     const now = Date.now(), s0 = kstMs(stIn.value), durMs = sb.dur * 60000;
@@ -206,7 +190,7 @@ function showBoard(c, sb, start) {
       pill.className = "pill st done"; pill.textContent = "종료 · 최종 순위";
       $(".el").textContent = hms(sb.dur * 60); $(".rm").textContent = "0:00:00";
       bar.className = "bar"; bar.firstChild.style.width = "100%";
-      if (phase !== "done" || lastT !== sb.dur) { renderBoard(sb.dur, true); phase = "done"; lastT = sb.dur; }
+      if (phase !== "done") { renderBoard(sb.dur, true); phase = "done"; lastT = sb.dur; }
     }
   }
   tick();

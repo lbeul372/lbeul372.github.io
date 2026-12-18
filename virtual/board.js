@@ -1,38 +1,34 @@
 // Pure scoreboard math (no DOM). Also loadable from node for checks.
-// sb = contests[id] from data/contests.json. Ranking: solves desc, penalty asc.
-// Each solve in data is [problemIdx, acMinute, shownMinute], shown = ac + 20*(tries-1).
-const triesOf = (ac, shown) => Math.round((shown - ac) / 20) + 1;
+// sb = contests[id] from data/contests.json: N = team handles, R = [[team, prob, minute, ac], ...].
+// ICPC rules: solves desc, penalty asc; penalty per solve = AC minute + 20 * wrong tries before AC.
 
-// Standings at elapsed minute t.
-// rows: [{name, k, pen, cells}] where cells[q] = {ac, tries} for solved problems.
-// cnt[q] = teams solved q, first[q] = earliest AC minute of q (for first-solve marks).
-function standings(sb, t) {
-  const cnt = sb.L.map(() => 0), first = sb.L.map(() => Infinity);
-  const rows = [];
-  for (const [name, sol] of sb.T) {
-    let k = 0, pen = 0;
-    const cells = {};
-    for (const [q, ac, shown] of sol) {
-      if (ac > t) continue;
-      k++; pen += shown; cnt[q]++;
-      if (ac < first[q]) first[q] = ac;
-      cells[q] = { ac, tries: triesOf(ac, shown) };
-    }
-    if (k > 0) rows.push({ name, k, pen, cells });
+// Standings at elapsed minute t (runs with minute <= t).
+// rows: [{name, k, pen, rank, cells}], cells[q] = {ac: minute | null, wrong, last}.
+// cnt[q] = teams solved q, first[q] = earliest AC minute of q.
+function standings(sb, t, extra) {
+  const L = sb.L.length;
+  const cnt = new Array(L).fill(0), first = new Array(L).fill(Infinity);
+  const teams = new Map();
+  const get = name => { let x = teams.get(name); if (!x) teams.set(name, x = { name, k: 0, pen: 0, cells: {}, mine: false }); return x; };
+  const add = (name, q, m, ok) => {
+    const r = get(name), c = r.cells[q] || (r.cells[q] = { ac: null, wrong: 0, last: 0 });
+    if (c.ac !== null) return;
+    c.last = m;
+    if (ok) {
+      c.ac = m; r.k++; r.pen += m + 20 * c.wrong; cnt[q]++;
+      if (m < first[q]) first[q] = m;
+    } else c.wrong++;
+  };
+  for (const [ti, q, m, ok] of sb.R) if (m <= t) add(sb.N[ti], q, m, ok);
+  // extra = our own teams: {name: [[q, minute, ok], ...]} merged into the same board.
+  if (extra) for (const name in extra) {
+    get(name).mine = true;
+    for (const [q, m, ok] of extra[name]) if (m <= t) add(name, q, m, ok);
   }
-  rows.sort((a, b) => b.k - a.k || a.pen - b.pen);
-  // Shared rank for exact ties.
+  const rows = [...teams.values()];
+  rows.sort((a, b) => b.k - a.k || a.pen - b.pen || b.mine - a.mine);
   rows.forEach((r, i) => { r.rank = i && rows[i - 1].k === r.k && rows[i - 1].pen === r.pen ? rows[i - 1].rank : i + 1; });
   return { cnt, first, rows };
 }
 
-// k = my solves, pen = my penalty (NaN if unknown). Returns [best, worst] rank.
-function myRank(rows, k, pen) {
-  const usePen = !isNaN(pen);
-  const better = rows.filter(r => r.k > k || (r.k === k && usePen && r.pen < pen)).length;
-  if (usePen || k === 0) return [better + 1, better + 1];
-  const same = rows.filter(r => r.k === k).length;
-  return [better + 1, better + same + 1];
-}
-
-if (typeof module !== "undefined") module.exports = { standings, myRank, triesOf };
+if (typeof module !== "undefined") module.exports = { standings };
