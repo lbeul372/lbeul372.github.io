@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOJ 버추얼 스코어보드</title>
+<style>
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 1.3em; margin: 0 0 4px; }
+  a { color: #0a58ca; }
+  .note { color: #777; font-size: .92em; }
+  .lk, .ctl, .pc, .rk { margin: 10px 0; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .sl { flex: 1; min-width: 200px; }
+  .pb { display: inline-block; padding: 1px 7px; margin: 2px; border-radius: 4px; background: #e7f1ff; }
+  .pb.z { background: #f1f1f1; color: #999; }
+  table { border-collapse: collapse; min-width: 360px; }
+  th, td { border-bottom: 1px solid #ddd; padding: 3px 10px; text-align: left; }
+  th { background: #f6f6f6; }
+  button { cursor: pointer; }
+  ul.sch li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<p><a href="../">← 홈</a></p>
+<div id="app">불러오는 중…</div>
+<script src="board.js"></script>
+<script>
+const app = document.getElementById("app");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// All times are KST. A "YYYY-MM-DDTHH:MM" string is read as KST regardless of the viewer's timezone.
+const kstMs = s => new Date(s + ":00+09:00").getTime();
+const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const validStart = s => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s || "") && !isNaN(kstMs(s));
+
+fetch("../data/contests.json").then(r => r.json()).then(data => {
+  const q = new URLSearchParams(location.search);
+  const c = q.get("c");
+  if (!c) return showSchedule(data);
+  const sb = data.contests[c];
+  if (!sb) { app.innerHTML = `<p>대회 ${esc(c)} 데이터가 없음. <a href="./">목록으로</a></p>`; return; }
+  const sch = data.schedule.find(s => String(s.contest) === c);
+  let start = q.get("start");
+  if (!validStart(start)) start = (sch ? sch.date : kstToday()) + "T13:00";
+  showBoard(c, sb, start);
+}).catch(e => { app.textContent = "데이터를 불러오지 못함: " + e; });
+
+function showSchedule(data) {
+  app.innerHTML = `<h1>BOJ 버추얼 스코어보드</h1>
+  <p class="note">지난 대회를 버추얼로 풀 때, 같은 경과 시간의 실제 대회(Open Contest) 스코어보드를 보여 준다. 시각은 KST.</p>
+  <ul class="sch">${data.schedule.map(s => {
+    const sb = data.contests[s.contest];
+    return `<li>${s.date} 13:00 · <a href="?c=${s.contest}&start=${s.date}T13:00">${esc(sb ? sb.title : s.name)}</a> <span class="note">(${sb ? sb.dur + "분" : ""})</span></li>`;
+  }).join("")}</ul>`;
+}
+
+function showBoard(c, sb, start) {
+  const MK = "vsb-me-" + c;
+  const me = JSON.parse(localStorage.getItem(MK) || '["",""]');
+  const board = "https://www.acmicpc.net/contest/board/" + c, view = "https://www.acmicpc.net/contest/view/" + c;
+  document.title = sb.title + " · 버추얼";
+  app.innerHTML = `<h1>${esc(sb.title)}</h1>
+  <div class="lk"><a href="${board}" target="_blank">BOJ 스코어보드 ↗</a> · <a href="${view}" target="_blank">문제 목록 ↗</a> · <a href="https://www.acmicpc.net/group/practice/create/19013" target="_blank">그룹 연습 만들기 ↗</a> · <button class="cp">문제 번호 복사 (${sb.P.length}개)</button> · <button class="cl">이 링크 복사</button> · <a href="./">목록</a></div>
+  <div class="ctl"><label>버추얼 시작 (KST) <input type="datetime-local" class="st"></label><span class="note">진행 ${sb.dur}분 (실제 대회 그대로)</span>
+  <label>내 솔브 <input class="ms" size="3"></label><label>내 패널티 <input class="mp" size="5" placeholder="선택"></label></div>
+  <div class="ctl"><input type="range" class="sl" min="0" max="${sb.dur}" step="1"><label><input type="checkbox" class="fl" checked> 실시간 따라가기</label><b class="now"></b></div>
+  <div class="pc"></div><div class="rk"></div><table class="tb"></table>`;
+  const $ = s => app.querySelector(s);
+  const st = $(".st"), sl = $(".sl"), fl = $(".fl"), ms = $(".ms"), mp = $(".mp");
+  st.value = start; ms.value = me[0]; mp.value = me[1];
+
+  const syncUrl = () => history.replaceState(null, "", `?c=${c}&start=${st.value}`);
+  syncUrl();
+  $(".cp").onclick = e => navigator.clipboard.writeText(sb.P.join(" ")).then(() => { e.target.textContent = "복사됨: " + sb.P.join(" "); });
+  $(".cl").onclick = e => navigator.clipboard.writeText(location.href).then(() => { e.target.textContent = "링크 복사됨"; });
+
+  const elapsed = () => Math.floor((Date.now() - kstMs(st.value)) / 60000);
+  const draw = () => {
+    const el = elapsed(); let t;
+    if (fl.checked) { t = Math.max(0, Math.min(sb.dur, el)); sl.value = t; } else t = +sl.value;
+    const status = el < 0 ? `시작 ${-el}분 전` : el < sb.dur ? `진행 중 ${el}분 / 남은 ${sb.dur - el}분` : "종료됨";
+    $(".now").textContent = `${status} · 보는 시점 ${t}분`;
+    const { cnt, rows } = standings(sb, t);
+    $(".pc").innerHTML = "<span class=note>문제별 맞힌 팀 수:</span> " + sb.L.map((l, i) => `<span class="pb${cnt[i] ? "" : " z"}">${l} <b>${cnt[i]}</b></span>`).join(" ");
+    const k = parseInt(ms.value), pn = parseInt(mp.value);
+    let rk = "";
+    if (!isNaN(k)) {
+      const [lo, hi] = myRank(rows, k, pn);
+      rk = lo === hi ? `내 ${k}솔${isNaN(pn) ? "" : " · 패널티 " + pn} → <b>${lo}등</b>` : `내 ${k}솔 → ${lo}~${hi}등`;
+      rk += ` <span class=note>(이 시점 1솔 이상 ${rows.length}팀 / 전체 ${sb.T.length}팀)</span>`;
+    }
+    const at = n => rows[n - 1] ? rows[n - 1][1] + "솔" : "-";
+    $(".rk").innerHTML = (rk ? rk + "<br>" : "") + `<span class=note>컷: 1등 ${at(1)} · 10등 ${at(10)} · 30등 ${at(30)} · 상위 50% ${at(Math.ceil(sb.T.length / 2))}</span>`;
+    $(".tb").innerHTML = "<tr><th>#</th><th>이름</th><th>솔브</th><th>패널티</th></tr>" + rows.slice(0, 10).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  };
+  st.onchange = () => { if (validStart(st.value)) { syncUrl(); draw(); } };
+  const saveMe = () => { localStorage.setItem(MK, JSON.stringify([ms.value, mp.value])); draw(); };
+  ms.oninput = saveMe; mp.oninput = saveMe;
+  sl.oninput = () => { fl.checked = false; draw(); }; fl.onchange = draw;
+  setInterval(() => { if (fl.checked) draw(); }, 15000);
+  draw();
+}
+</script>
+</body>
+</html>
