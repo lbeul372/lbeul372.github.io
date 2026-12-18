@@ -98,7 +98,7 @@ fetch("../data/contests.json").then(r => r.json()).then(data => {
   const sch = data.schedule.find(s => String(s.contest) === c);
   let start = q.get("start");
   if (!validStart(start)) start = (sch ? sch.date : kstToday()) + "T13:00";
-  showBoard(c, sb, start);
+  showBoard(c, sb, start, sch ? data.team : null);
 }).catch(e => { app.textContent = "데이터를 불러오지 못함: " + e; });
 
 function showList(data) {
@@ -110,7 +110,31 @@ function showList(data) {
   }).join("")}</div>`;
 }
 
-function showBoard(c, sb, start) {
+function showBoard(c, sb, start, team) {
+  // Our team: members are always on the board (highlighted). Their submissions come from the repo's
+  // `live` branch, which a GitHub Actions job fills during the practice (scripts/collect.py);
+  // merged only if it is for this same start.
+  let extra = null;   // set once data/live.json names the repo
+  let liveRepo = "", lastPull = 0;
+  const pull = () => {
+    if (!team || !liveRepo) return;
+    lastPull = Date.now();
+    fetch(`https://api.github.com/repos/${liveRepo}/contents/c${c}.json?ref=live`).then(r => r.ok ? r.json() : null).then(f => {
+      if (!f || !f.content) return;
+      const live = JSON.parse(atob(f.content.replace(/\s/g, "")));
+      if (live.start !== start) return;
+      for (const m of team.members) extra[m] = [];
+      for (const [h, q, m, ok] of live.runs) if (extra[h]) extra[h].push([q, m, ok]);
+      lastT = -1; tick();
+    }).catch(() => {});
+  };
+  if (team) fetch("../data/live.json").then(r => r.json()).then(j => {
+    liveRepo = j.repo || "";
+    if (!liveRepo) return;
+    extra = Object.fromEntries(team.members.map(m => [m, []]));
+    lastT = -1; tick(); pull();
+  }).catch(() => {});
+
   const view = "https://www.acmicpc.net/contest/view/" + c;
   document.title = sb.title + " · 버추얼";
   app.innerHTML = `<div class="head"><h1>${esc(sb.title)}</h1>
@@ -144,9 +168,9 @@ function showBoard(c, sb, start) {
   function renderBoard(t, final) {
     if (phase !== (final ? "done" : "live")) {
       body.innerHTML = `<div class="sbwrap"><table class="sb"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
-        <div class="legend"><span><i style="background:var(--first)"></i>최초 해결</span><span><i style="background:var(--ok)"></i>해결: +틀린 횟수 / AC 분</span><span><i style="background:var(--no)"></i>미해결: −틀린 횟수 / 마지막 제출 분</span><span>패널티 = AC 분 + 20 × 틀린 횟수</span></div>`;
+        <div class="legend"><span><i style="background:var(--first)"></i>최초 해결</span><span><i style="background:var(--ok)"></i>해결: +틀린 횟수 / AC 분</span><span><i style="background:var(--no)"></i>미해결: −틀린 횟수 / 마지막 제출 분</span><span><i style="background:var(--mine)"></i>우리 팀</span><span>패널티 = AC 분 + 20 × 틀린 횟수</span></div>`;
     }
-    const { cnt, first, rows } = standings(sb, t);
+    const { cnt, first, rows } = standings(sb, t, extra);
     body.querySelector("thead").innerHTML = `<tr><th>#</th><th style="text-align:left;padding-left:10px">팀</th><th>솔브</th><th>패널티</th>${sb.L.map((l, i) => `<th class="p">${l}<small>${cnt[i]}</small></th>`).join("")}</tr>`;
     body.querySelector("tbody").innerHTML = rows.length ? rows.map(r =>
       `<tr${r.mine ? ' class="mine"' : ""}><td class="rk">${r.rank}</td><td class="nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="k">${r.k}</td><td class="pen">${r.pen}</td>${sb.L.map((_, q) => cellHtml(r.cells[q], first[q])).join("")}</tr>`
@@ -173,11 +197,14 @@ function showBoard(c, sb, start) {
       pill.className = "pill st done"; pill.textContent = "종료 · 최종 순위";
       $(".el").textContent = hms(sb.dur * 60); $(".rm").textContent = "0:00:00";
       bar.className = "bar"; bar.firstChild.style.width = "100%";
-      if (phase !== "done") { renderBoard(sb.dur, true); phase = "done"; lastT = sb.dur; }
+      if (phase !== "done" || lastT !== sb.dur) { renderBoard(sb.dur, true); phase = "done"; lastT = sb.dur; }
     }
   }
   tick();
   setInterval(tick, 1000);
+  // GitHub API allows 60 unauthenticated reads/hour per IP: pull every 90 s while live, and once
+  // in a while after the end (late judging).
+  setInterval(() => { if (phase === "live" || (phase === "done" && Date.now() - lastPull > 600000)) pull(); }, 90000);
 }
 </script>
 </body>

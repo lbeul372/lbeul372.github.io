@@ -1,0 +1,40 @@
+name: collect practice runs
+
+on:
+  schedule:
+    # 12:40 KST (03:40 UTC) daily; a backup at 12:55 in case the first is dropped.
+    # The script exits at once on days with no practice in data/contests.json.
+    - cron: "40 3 * * *"
+    - cron: "55 3 * * *"
+  workflow_dispatch:
+    inputs:
+      practice:
+        description: "practice id (blank = today's schedule)"
+        required: false
+      contest:
+        description: "contest id (with practice)"
+        required: false
+      start:
+        description: "practice start YYYY-MM-DDTHH:MM KST (with practice)"
+        required: false
+
+permissions:
+  contents: write   # write c<contest>.json to the `live` branch
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: collect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRACTICE: ${{ inputs.practice }}
+          CONTEST: ${{ inputs.contest }}
+          START: ${{ inputs.start }}
+        run: python3 scripts/collect.py
