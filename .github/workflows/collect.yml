@@ -2,10 +2,12 @@ name: collect practice runs
 
 on:
   schedule:
-    # 12:40 KST (03:40 UTC) daily; a backup at 12:55 in case the first is dropped.
-    # The script exits at once on days with no practice in data/contests.json.
+    # GitHub often drops or delays scheduled runs, so fire from 12:40 KST and then every
+    # 20 min until 17:40 KST (end of a 13:00 + 5h practice). Any run that starts catches up
+    # on everything since the start; while one runs, the next waits in the concurrency group
+    # and exits after one poll. Days with no practice in data/contests.json exit at once.
     - cron: "40 3 * * *"
-    - cron: "55 3 * * *"
+    - cron: "0,20,40 4-8 * * *"
   workflow_dispatch:
     inputs:
       practice:
