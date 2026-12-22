@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLL = 60          # seconds between polls
+EARLY = 25         # minutes before the start a run may begin waiting
 MAX_PAGES = 15     # safety cap per poll
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
@@ -138,6 +139,9 @@ def main():
     pidx = {p: i for i, p in enumerate(sb["P"])}
     start = datetime.strptime(start_s, "%Y-%m-%dT%H:%M").replace(tzinfo=KST)
     t0, t1 = start.timestamp(), start.timestamp() + sb["dur"] * 60
+    if time.time() < t0 - EARLY * 60:   # don't burn the job timeout waiting; a later cron run takes over
+        log(f"too early: practice starts {start_s}")
+        return
 
     dry = bool(os.environ.get("DRY"))   # print instead of publishing
     token, repo = ("", "") if dry else (os.environ["GITHUB_TOKEN"], os.environ["GITHUB_REPOSITORY"])

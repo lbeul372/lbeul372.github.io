@@ -2,12 +2,13 @@ name: collect practice runs
 
 on:
   schedule:
-    # GitHub often drops or delays scheduled runs, so fire from 12:40 KST and then every
-    # 20 min until 17:40 KST (end of a 13:00 + 5h practice). Any run that starts catches up
-    # on everything since the start; while one runs, the next waits in the concurrency group
-    # and exits after one poll. Days with no practice in data/contests.json exit at once.
-    - cron: "40 3 * * *"
-    - cron: "0,20,40 4-8 * * *"
+    # GitHub often drops or delays scheduled runs, so fire from 11:40 KST and then every
+    # 20 min until 17:40 KST (practices start 12:00, one at 15:00; latest end 18:00). Any run
+    # that starts catches up on everything since the start; while one runs, the next waits in
+    # the concurrency group and exits after one poll. Days with no practice in
+    # data/contests.json, and runs more than 25 min before the start, exit at once.
+    - cron: "40 2 * * *"
+    - cron: "0,20,40 3-8 * * *"
   workflow_dispatch:
     inputs:
       practice:
