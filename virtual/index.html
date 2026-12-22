@@ -97,7 +97,7 @@ fetch("../data/contests.json").then(r => r.json()).then(data => {
   if (!sb) { app.innerHTML = `<div class="wait"><p>대회 ${esc(c)} 데이터가 없음.</p><p><a href="./">목록으로</a></p></div>`; return; }
   const sch = data.schedule.find(s => String(s.contest) === c);
   let start = q.get("start");
-  if (!validStart(start)) start = (sch ? sch.date : kstToday()) + "T13:00";
+  if (!validStart(start)) start = sch && sch.start ? sch.start : kstToday() + "T13:00";
   showBoard(c, sb, start, sch ? data.team : null, sch && data.team && sch.practice ? `https://www.acmicpc.net/group/practice/view/${data.team.group}/${sch.practice}` : null);
 }).catch(e => { app.textContent = "데이터를 불러오지 못함: " + e; });
 
@@ -106,7 +106,7 @@ function showList(data) {
     <div class="meta">지난 대회를 버추얼로 풀 때, 같은 경과 시간의 실제 대회(Open Contest) 스코어보드를 보여 준다. 시각은 KST.</div></div>
   <div class="list">${data.schedule.map(s => {
     const sb = data.contests[s.contest];
-    return `<a class="row" href="?c=${s.contest}&start=${s.date}T13:00"><span class="d">${s.date} 13:00</span><span class="n">${esc(sb ? sb.title : s.name)}</span><span class="x">${sb ? `${sb.L.length}문제 · ${sb.dur}분 · ${sb.N.length}팀` : ""}</span></a>`;
+    return `<a class="row" href="?c=${s.contest}&start=${s.start}"><span class="d">${s.start.replace("T", " ")}</span><span class="n">${esc(sb ? sb.title : s.name)}</span><span class="x">${sb ? `${sb.L.length}문제 · ${sb.dur}분 · ${sb.N.length}팀` : ""}</span></a>`;
   }).join("")}</div>`;
 }
 
