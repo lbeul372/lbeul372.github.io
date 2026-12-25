@@ -9,6 +9,9 @@ on:
     # data/contests.json, and runs more than 25 min before the start, exit at once.
     - cron: "40 2 * * *"
     - cron: "0,20,40 3-8 * * *"
+    # Night practices (22:00 KST start, past midnight): 21:40 KST, then every 20 min to 02:40 KST.
+    - cron: "40 12 * * *"
+    - cron: "0,20,40 13-17 * * *"
   workflow_dispatch:
     inputs:
       practice:

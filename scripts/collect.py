@@ -7,7 +7,7 @@ Runs in GitHub Actions (see .github/workflows/collect.yml). Standard library onl
 
 Env:
   GITHUB_TOKEN, GITHUB_REPOSITORY   Provided by Actions (needs contents: write).
-  PRACTICE     Optional: practice id to collect instead of today's schedule entry.
+  PRACTICE     Optional: practice id to collect instead of the schedule entry running now.
   START        Optional with PRACTICE: practice start, "YYYY-MM-DDTHH:MM" KST.
   CONTEST      Optional with PRACTICE: contest id whose letters/problems to use.
   PROBLEMS,DUR Test only: problem ids (comma, letter order) and minutes, for a practice not in data.
@@ -31,6 +31,7 @@ KST = timezone(timedelta(hours=9))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLL = 60          # seconds between polls
 EARLY = 25         # minutes before the start a run may begin waiting
+LATE = 30          # minutes after the end a run still picks the practice up (late judging)
 MAX_PAGES = 15     # safety cap per poll
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
@@ -125,10 +126,15 @@ def main():
         contest = os.environ["CONTEST"]
         start_s = os.environ["START"]
     else:
-        today = datetime.now(KST).strftime("%Y-%m-%d")
-        entry = next((s for s in data["schedule"] if s["date"] == today), None)
+        # The schedule entry whose window (EARLY min before start .. LATE min after end) holds now;
+        # matched by time, not date, so a practice that runs past midnight is still found.
+        now = time.time()
+        def window(s):
+            t = datetime.strptime(s["start"], "%Y-%m-%dT%H:%M").replace(tzinfo=KST).timestamp()
+            return t - EARLY * 60, t + data["contests"][str(s["contest"])]["dur"] * 60 + LATE * 60
+        entry = next((s for s in data["schedule"] if window(s)[0] <= now <= window(s)[1]), None)
         if not entry:
-            log("no practice scheduled today", today)
+            log("no practice running now")
             return
         practice, contest, start_s = entry["practice"], str(entry["contest"]), entry["start"]
 
